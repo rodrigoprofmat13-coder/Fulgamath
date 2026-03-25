@@ -1,0 +1,473 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Fuga Matemática - Multiplayer</title>
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.17.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.17.1/firebase-database-compat.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Rajdhani:wght@500;700;900&display=swap" rel="stylesheet">
+    
+    <style>
+        body {
+            font-family: 'Rajdhani', sans-serif;
+            background: radial-gradient(circle at center, #1e1b4b 0%, #020617 100%);
+            color: white; overflow: hidden; user-select: none; margin: 0;
+        }
+        .title-font { font-family: 'Orbitron', sans-serif; }
+        
+        /* Fundo Animado */
+        .float-symbol {
+            position: absolute; color: rgba(99, 102, 241, 0.15); font-weight: bold;
+            pointer-events: none; animation: floatUp 12s infinite linear; z-index: 0;
+        }
+        @keyframes floatUp { 0% { transform: translateY(110vh) rotate(0deg); opacity: 0; } 50% { opacity: 1; } 100% { transform: translateY(-10vh) rotate(360deg); opacity: 0; } }
+
+        /* Cenário Oceano (Tela Principal) */
+        #ocean {
+            background-color: rgba(2, 6, 23, 0.4); position: relative;
+            box-shadow: inset 0 -10px 40px rgba(6, 182, 212, 0.1);
+            background-image: radial-gradient(circle at 20% 30%, rgba(56, 189, 248, 0.1) 4px, transparent 4px), radial-gradient(circle at 70% 60%, rgba(56, 189, 248, 0.05) 6px, transparent 6px);
+            background-size: 200px 200px; animation: oceanBubbleScroll 3s linear infinite;
+        }
+        @keyframes oceanBubbleScroll { from { background-position: 0 0; } to { background-position: -200px 0; } }
+        @keyframes sceneryScroll { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+        .scenery-layer { position: absolute; inset: 0; width: 200vw; pointer-events: none; display: flex; align-items: flex-end; justify-content: space-around; overflow: hidden; }
+        .layer-far { opacity: 0.2; animation: sceneryScroll 25s linear infinite; }
+        .layer-mid { opacity: 0.4; animation: sceneryScroll 10s linear infinite; }
+
+        /* Tubarão */
+        #shark-zone {
+            position: absolute; top: 0; bottom: 0; width: 100vw; 
+            background: linear-gradient(90deg, rgba(153, 27, 27, 0.9) 0%, rgba(225, 29, 72, 0.5) 95%, transparent 100%);
+            border-right: 4px dashed #f43f5e; transform: translateX(-100%); z-index: 20; display: flex; align-items: center; justify-content: flex-end; transition: left 0.1s linear;
+        }
+        .shark-container { transform: translateX(45%); filter: drop-shadow(10px 10px 15px rgba(0,0,0,0.8)); }
+        .jaw-top { animation: biteTop 0.25s infinite ease-in-out; } .jaw-bottom { animation: biteBottom 0.25s infinite ease-in-out; }
+        @keyframes biteTop { 0%, 100% { transform: rotate(-25deg); } 50% { transform: rotate(0deg); } }
+        @keyframes biteBottom { 0%, 100% { transform: rotate(25deg); } 50% { transform: rotate(0deg); } }
+
+        /* Peixes */
+        .fish-sprite { position: absolute; font-size: 3.5rem; transition: left 0.2s ease-out; z-index: 30; display: flex; flex-direction: column; align-items: center; }
+        .fish-emoji { display: inline-block; transform: scaleX(-1); }
+        .swimming { animation: swim 0.3s alternate infinite ease-in-out; }
+        @keyframes swim { from { transform: translateY(-4px) rotate(-8deg); } to { transform: translateY(4px) rotate(8deg); } }
+
+        /* Botões Mobile */
+        .ans-btn { transition: all 0.1s; }
+        .ans-btn:active { transform: translateY(4px) scale(0.98); filter: brightness(1.2); }
+    </style>
+</head>
+<body class="h-screen w-screen flex flex-col relative">
+
+    <div id="bg-symbols"></div>
+
+    <div id="host-view" class="hidden h-full w-full flex-col">
+        
+        <div id="ocean" class="w-full h-full relative border-b-4 border-cyan-500 overflow-hidden z-10">
+            <div class="scenery-layer layer-far text-slate-900"><div class="text-7xl">🌿</div><div class="text-8xl">🪨</div><div class="text-6xl">⚓</div><div class="text-7xl">🪸</div><div class="text-7xl">🌿</div><div class="text-8xl">🪨</div><div class="text-6xl">⚓</div><div class="text-7xl">🪸</div></div>
+            <div class="scenery-layer layer-mid text-cyan-900"><div class="text-5xl">🪸</div><div class="text-4xl">🌿</div><div class="text-6xl">🪨</div><div class="text-5xl">🦀</div><div class="text-5xl">🪸</div><div class="text-4xl">🌿</div><div class="text-6xl">🪨</div><div class="text-5xl">🦀</div></div>
+
+            <div id="shark-zone" style="left: 0%;">
+                <div class="shark-container">
+                    <svg viewBox="0 0 200 100" width="220" height="220">
+                        <path d="M 70,30 L 90,0 L 100,32 Z" fill="#1e293b"/> <path d="M 80,60 L 110,85 L 100,55 Z" fill="#1e293b"/> <path d="M 30,50 L 0,15 L 20,50 L 0,85 Z" fill="#1e293b"/> <path d="M 20,50 Q 50,15 120,30 L 120,70 Q 50,85 20,50 Z" fill="#334155"/>
+                        <g class="jaw-top" style="transform-origin: 120px 50px;"> <path d="M 120,30 Q 180,30 190,50 L 120,50 Z" fill="#334155"/> <path d="M 125,50 L 130,58 L 135,50 L 140,58 L 145,50 L 150,58 L 155,50 L 160,58 L 165,50 L 170,58 L 175,50" fill="white"/> </g>
+                        <g class="jaw-bottom" style="transform-origin: 120px 50px;"> <path d="M 120,70 Q 160,70 175,50 L 120,50 Z" fill="#334155"/> <path d="M 125,50 L 130,42 L 135,50 L 140,42 L 145,50 L 150,42 L 155,50 L 160,42 L 165,50 L 170,42 L 175,50" fill="white"/> </g>
+                        <circle cx="145" cy="40" r="5" fill="#0f172a"/> <circle cx="147" cy="38" r="2" fill="#f43f5e"/>
+                    </svg>
+                </div>
+            </div>
+            
+            <div class="absolute w-full h-full flex flex-col justify-evenly py-2 z-30" id="fish-tracks">
+                </div>
+        </div>
+
+        <div id="lobby-overlay" class="absolute inset-0 bg-black/90 backdrop-blur-md z-50 flex items-center justify-center">
+            <div class="bg-slate-900 border-2 border-cyan-500 p-8 rounded-3xl shadow-[0_0_50px_rgba(6,182,212,0.3)] text-center max-w-2xl w-full flex flex-col items-center">
+                <h1 class="title-font font-black text-6xl text-cyan-400 mb-2 drop-shadow-[0_0_15px_rgba(34,211,238,0.5)]">SALA: <span id="room-pin" class="text-white">...</span></h1>
+                <p class="text-indigo-200 text-xl mb-6">Escaneie para entrar no jogo usando o celular!</p>
+                
+                <div class="bg-white p-4 rounded-xl mb-8" id="qrcode"></div>
+                
+                <div class="grid grid-cols-4 gap-4 w-full mb-8" id="lobby-players">
+                    </div>
+
+                <button id="btn-start-game" disabled class="w-full bg-cyan-600 hover:bg-cyan-500 disabled:opacity-50 disabled:cursor-not-allowed text-white title-font font-black text-3xl py-4 rounded-2xl uppercase transition-all">
+                    Aguardando Jogadores...
+                </button>
+            </div>
+        </div>
+        
+        <div id="game-over-overlay" class="hidden absolute inset-0 bg-black/90 backdrop-blur-md z-50 flex items-center justify-center">
+            <div class="bg-slate-900 border-2 border-rose-500 p-8 rounded-3xl text-center max-w-lg w-full" id="game-over-box">
+                <h2 id="go-title" class="title-font font-black text-5xl mb-4">FIM DE JOGO</h2>
+                <div id="go-msg" class="text-2xl mb-8"></div>
+                <button onclick="location.reload()" class="w-full bg-rose-600 text-white font-bold py-4 rounded-xl text-2xl uppercase">Voltar ao Início</button>
+            </div>
+        </div>
+    </div>
+
+
+    <div id="mobile-view" class="hidden h-full w-full flex-col z-50 bg-slate-900 relative">
+        
+        <div id="mobile-join" class="flex-1 flex flex-col items-center justify-center p-6">
+            <h1 class="title-font text-4xl text-cyan-400 font-bold mb-8 text-center">ESCOLHA SEU PEIXE</h1>
+            <div class="grid grid-cols-2 gap-4 w-full max-w-md" id="fish-selector">
+                </div>
+        </div>
+
+        <div id="mobile-controller" class="hidden flex-1 flex-col p-4 transition-colors duration-300">
+            <div class="flex justify-between items-center mb-6 border-b border-white/20 pb-4">
+                <span id="mobile-player-name" class="font-bold text-2xl text-white tracking-widest uppercase">Jogador</span>
+                <span id="mobile-emoji" class="text-4xl">🐟</span>
+            </div>
+            
+            <div class="bg-black/40 rounded-3xl py-10 text-center border border-white/10 mb-8 shadow-inner flex-1 flex items-center justify-center">
+                <div id="mobile-question" class="text-7xl title-font font-bold text-white drop-shadow-md">? × ?</div>
+            </div>
+            
+            <div class="grid grid-cols-2 gap-4 w-full h-1/2" id="mobile-options">
+                </div>
+        </div>
+        
+        <div id="mobile-dead" class="hidden absolute inset-0 bg-rose-950 flex-col items-center justify-center p-6 text-center z-50">
+            <div class="text-8xl mb-4">☠️</div>
+            <h1 class="title-font text-5xl text-rose-500 font-bold mb-2">DEVORADO</h1>
+            <p class="text-xl text-rose-200">Olhe para a tela principal para ver quem sobreviveu!</p>
+        </div>
+    </div>
+
+
+    <script>
+        // ======= SETUP FIREBASE =======
+        const firebaseConfig = {
+            apiKey: "AIzaSyCo98AZSav7hzbSb-l7jZ9cZbk2dGKQ07c",
+            authDomain: "mathbubble-4b497.firebaseapp.com",
+            databaseURL: "https://mathbubble-4b497-default-rtdb.firebaseio.com",
+            projectId: "mathbubble-4b497",
+            storageBucket: "mathbubble-4b497.firebaseestorage.app",
+            messagingSenderId: "228365496078",
+            appId: "1:228365496078:web:aa2a5001e454a26082b15f"
+        };
+        firebase.initializeApp(firebaseConfig);
+        const database = firebase.database();
+
+        // ======= DADOS DOS JOGADORES =======
+        const playersConfig = [
+            { id: 0, name: 'Azul', color: 'bg-blue-600', textDark: false, emoji: '🐟' },
+            { id: 1, name: 'Vermelho', color: 'bg-rose-600', textDark: false, emoji: '🐠' },
+            { id: 2, name: 'Verde', color: 'bg-emerald-600', textDark: false, emoji: '🐡' },
+            { id: 3, name: 'Amarelo', color: 'bg-yellow-500', textDark: true, emoji: '🐬' }
+        ];
+
+        // ======= IDENTIFICAÇÃO DE ROTA (URL) =======
+        const urlParams = new URLSearchParams(window.location.search);
+        const roomURL = urlParams.get('sala');
+        const isHost = !roomURL;
+
+        if (isHost) {
+            initHost();
+        } else {
+            initMobile(roomURL);
+        }
+
+        // ==========================================
+        // LÓGICA DO HOST (TELA PRINCIPAL)
+        // ==========================================
+        function initHost() {
+            document.getElementById('host-view').classList.remove('hidden');
+            document.getElementById('host-view').classList.add('flex');
+            
+            const roomPin = Math.floor(1000 + Math.random() * 9000).toString();
+            document.getElementById('room-pin').innerText = roomPin;
+            
+            // Gera QR Code com link para controle
+            const joinUrl = window.location.href.split('?')[0] + "?sala=" + roomPin;
+            new QRCode(document.getElementById("qrcode"), { text: joinUrl, width: 200, height: 200 });
+
+            const roomRef = database.ref('fuga_salas/' + roomPin);
+            
+            // Inicializa sala no BD
+            roomRef.set({ status: 'lobby', timestamp: Date.now() });
+
+            let connectedPlayers = {};
+            
+            // Escuta quem entra na sala
+            roomRef.child('jogadores').on('value', (snap) => {
+                const data = snap.val() || {};
+                connectedPlayers = data;
+                
+                // Atualiza Lobby UI
+                const lobbyContainer = document.getElementById('lobby-players');
+                lobbyContainer.innerHTML = '';
+                let playerCount = 0;
+
+                playersConfig.forEach(p => {
+                    if(data[p.id]) {
+                        playerCount++;
+                        lobbyContainer.innerHTML += `<div class="${p.color} p-4 rounded-xl text-center text-white font-bold text-2xl border-2 border-white shadow-lg">${p.emoji} <br> ${p.name}</div>`;
+                    } else {
+                        lobbyContainer.innerHTML += `<div class="bg-slate-800 p-4 rounded-xl text-center text-slate-500 font-bold border-2 border-slate-700 border-dashed">Aguardando...</div>`;
+                    }
+                });
+
+                const btnStart = document.getElementById('btn-start-game');
+                if (playerCount > 0) {
+                    btnStart.disabled = false;
+                    btnStart.innerText = "INICIAR CORRIDA!";
+                } else {
+                    btnStart.disabled = true;
+                    btnStart.innerText = "Aguardando Jogadores...";
+                }
+            });
+
+            // Inicia Jogo
+            document.getElementById('btn-start-game').addEventListener('click', () => {
+                document.getElementById('lobby-overlay').classList.add('hidden');
+                roomRef.update({ status: 'playing' });
+                startHostGame(roomRef, connectedPlayers);
+            });
+        }
+
+        function startHostGame(roomRef, playersData) {
+            const sharkConfig = { speed: 0.12, accel: 0.002, boost: 12, penalty: 4, startDist: 40 };
+            let sharkPos = 0;
+            let activePlayers = [];
+
+            // Desenha peixes ativos
+            const tracks = document.getElementById('fish-tracks');
+            tracks.innerHTML = '';
+            
+            Object.keys(playersData).forEach(id => {
+                let p = playersConfig[id];
+                activePlayers.push({ id: p.id, pos: sharkConfig.startDist, alive: true, emoji: p.emoji });
+                
+                tracks.innerHTML += `
+                    <div class="w-full relative h-16">
+                        <div id="fish-${p.id}" class="fish-sprite swimming" style="left: ${sharkConfig.startDist}%;">
+                            <span class="text-xs bg-black/80 text-white font-bold px-3 py-1 rounded-full mb-[-10px] z-10 border border-white/30">${p.name}</span>
+                            <span class="fish-emoji drop-shadow-xl">${p.emoji}</span>
+                        </div>
+                    </div>`;
+                
+                generateQuestionForHost(roomRef, p.id);
+            });
+
+            // Escuta Respostas do Firebase
+            roomRef.child('respostas').on('child_added', (snap) => {
+                const resp = snap.val();
+                let player = activePlayers.find(p => p.id === resp.playerId);
+                if(player && player.alive) {
+                    if (resp.correct) {
+                        player.pos += sharkConfig.boost;
+                    } else {
+                        player.pos -= sharkConfig.penalty;
+                    }
+                    generateQuestionForHost(roomRef, player.id);
+                }
+                snap.ref.remove(); // Limpa resposta lida
+            });
+
+            // Game Loop do Host
+            setInterval(() => {
+                sharkConfig.speed += sharkConfig.accel;
+            }, 1000);
+
+            const loop = setInterval(() => {
+                sharkPos += sharkConfig.speed;
+
+                let vivos = activePlayers.filter(p => p.alive);
+                if (vivos.length > 0) {
+                    let leaderPos = Math.max(...vivos.map(p => p.pos));
+                    if (leaderPos > 70) {
+                        let offset = leaderPos - 70;
+                        sharkPos -= offset;
+                        activePlayers.forEach(p => p.pos -= offset);
+                    }
+                }
+
+                let aliveCount = 0;
+                let lastAlive = null;
+
+                activePlayers.forEach(p => {
+                    if (p.alive) {
+                        const fishEl = document.getElementById(`fish-${p.id}`);
+                        if (p.pos <= sharkPos) {
+                            p.alive = false;
+                            fishEl.innerHTML = '💥';
+                            fishEl.classList.remove('swimming');
+                            fishEl.style.filter = 'grayscale(100%) opacity(50%)';
+                            roomRef.child('jogadores/' + p.id).update({ status: 'dead' });
+                        } else {
+                            aliveCount++;
+                            lastAlive = p;
+                            fishEl.style.left = `${p.pos}%`;
+                        }
+                    }
+                });
+
+                document.getElementById('shark-zone').style.left = `${sharkPos}%`;
+
+                if (aliveCount === 1 && activePlayers.length > 1) {
+                    endGameHost(lastAlive, loop, roomRef);
+                } else if (aliveCount === 0) {
+                    endGameHost(null, loop, roomRef);
+                }
+            }, 50);
+        }
+
+        function generateQuestionForHost(roomRef, pId) {
+            let n1 = Math.floor(Math.random() * 8) + 2;
+            let n2 = Math.floor(Math.random() * 8) + 2;
+            let answer = n1 * n2;
+            let text = `${n1} × ${n2}`;
+
+            let options = new Set([answer]);
+            while(options.size < 4) {
+                let offset = Math.floor(Math.random() * 5) + 1;
+                let wrong = answer + (offset * (Math.random() > 0.5 ? 1 : -1) * n1); 
+                if (wrong <= 0 || wrong === answer) wrong = answer + 2;
+                options.add(wrong);
+            }
+            let optsArray = Array.from(options).sort(() => Math.random() - 0.5);
+
+            roomRef.child('perguntas/' + pId).set({ text: text, options: optsArray, answer: answer });
+        }
+
+        function endGameHost(winner, loopId, roomRef) {
+            clearInterval(loopId);
+            roomRef.update({ status: 'gameover' });
+            
+            const overlay = document.getElementById('game-over-overlay');
+            const box = document.getElementById('game-over-box');
+            overlay.classList.remove('hidden');
+
+            if (winner) {
+                document.getElementById('go-title').className = "title-font font-black text-5xl mb-4 text-yellow-400";
+                document.getElementById('go-msg').innerHTML = `<div class="text-7xl mb-4">${winner.emoji}</div>Vencedor: Jogador ${winner.id+1}!`;
+                box.className = "bg-slate-900 border-4 border-yellow-400 p-8 rounded-3xl text-center max-w-lg w-full";
+            } else {
+                document.getElementById('go-title').className = "title-font font-black text-5xl mb-4 text-rose-500";
+                document.getElementById('go-msg').innerHTML = `<div class="text-7xl mb-4">🦈</div>O Tubarão devorou todos!`;
+                box.className = "bg-slate-900 border-4 border-rose-500 p-8 rounded-3xl text-center max-w-lg w-full";
+            }
+        }
+
+        // ==========================================
+        // LÓGICA DO CELULAR (CONTROLE)
+        // ==========================================
+        function initMobile(pin) {
+            document.getElementById('mobile-view').classList.remove('hidden');
+            document.getElementById('mobile-view').classList.add('flex');
+            
+            const roomRef = database.ref('fuga_salas/' + pin);
+            
+            // Renderiza seleção de peixes
+            const selector = document.getElementById('fish-selector');
+            playersConfig.forEach(p => {
+                let btn = document.createElement('button');
+                let textColor = p.textDark ? 'text-slate-900' : 'text-white';
+                btn.className = `${p.color} ${textColor} p-6 rounded-3xl font-bold text-2xl shadow-lg flex flex-col items-center justify-center border-4 border-transparent focus:border-white transition-transform active:scale-95`;
+                btn.innerHTML = `<span class="text-5xl mb-2 drop-shadow-md">${p.emoji}</span>${p.name}`;
+                
+                btn.onclick = () => {
+                    // Tenta ocupar a vaga no Firebase
+                    roomRef.child('jogadores/' + p.id).set({ active: true, status: 'alive' }).then(() => {
+                        enterControllerMode(roomRef, p);
+                    });
+                };
+                selector.appendChild(btn);
+            });
+
+            // Desabilita botões de quem já entrou
+            roomRef.child('jogadores').on('value', snap => {
+                const data = snap.val() || {};
+                Array.from(selector.children).forEach((btn, index) => {
+                    if(data[index]) {
+                        btn.classList.add('opacity-30', 'pointer-events-none');
+                        btn.innerHTML = '⚠️<br>Em uso';
+                    }
+                });
+            });
+        }
+
+        function enterControllerMode(roomRef, playerInfo) {
+            document.getElementById('mobile-join').classList.add('hidden');
+            const controller = document.getElementById('mobile-controller');
+            controller.classList.remove('hidden');
+            controller.classList.add('flex');
+            
+            // Customiza a UI com a cor do peixe
+            document.getElementById('mobile-player-name').innerText = playerInfo.name;
+            document.getElementById('mobile-emoji').innerText = playerInfo.emoji;
+            controller.classList.add(playerInfo.color.replace('bg-', 'bg-').replace('500', '900').replace('600', '950')); // Fundo escurecido
+
+            let currentAnswer = 0;
+
+            // Escuta nova pergunta
+            roomRef.child('perguntas/' + playerInfo.id).on('value', snap => {
+                const q = snap.val();
+                if (!q) return;
+
+                document.getElementById('mobile-question').innerText = q.text;
+                currentAnswer = q.answer;
+
+                const optsContainer = document.getElementById('mobile-options');
+                optsContainer.innerHTML = '';
+                
+                q.options.forEach(opt => {
+                    let btn = document.createElement('button');
+                    let textColor = playerInfo.textDark ? 'text-slate-900' : 'text-white';
+                    btn.className = `ans-btn w-full h-full rounded-2xl title-font font-black text-5xl border-2 border-white/20 shadow-lg ${textColor} ${playerInfo.color}`;
+                    btn.innerText = opt;
+                    
+                    btn.onclick = () => {
+                        const isCorrect = (opt === currentAnswer);
+                        
+                        // Feedback visual no celular
+                        if(isCorrect) {
+                            controller.style.backgroundColor = '#064e3b'; // Verde
+                            setTimeout(() => controller.style.backgroundColor = '', 150);
+                        } else {
+                            controller.style.backgroundColor = '#881337'; // Vermelho
+                            setTimeout(() => controller.style.backgroundColor = '', 150);
+                        }
+
+                        // Envia resposta pro Host
+                        roomRef.child('respostas').push({
+                            playerId: playerInfo.id,
+                            correct: isCorrect,
+                            timestamp: Date.now()
+                        });
+                        
+                        // Esconde as opções até vir a próxima pergunta
+                        optsContainer.innerHTML = '<div class="col-span-2 text-center text-white text-2xl mt-10">Enviando...</div>';
+                    };
+                    optsContainer.appendChild(btn);
+                });
+            });
+
+            // Escuta se morreu
+            roomRef.child('jogadores/' + playerInfo.id + '/status').on('value', snap => {
+                if (snap.val() === 'dead') {
+                    controller.classList.add('hidden');
+                    document.getElementById('mobile-dead').classList.remove('hidden');
+                    document.getElementById('mobile-dead').classList.add('flex');
+                }
+            });
+
+            // Escuta se o jogo acabou para recarregar
+            roomRef.child('status').on('value', snap => {
+                if (snap.val() === 'gameover') {
+                    setTimeout(() => location.reload(), 5000); // Reseta o celular após 5s
+                }
+            });
+        }
+    </script>
+</body>
+</html>
